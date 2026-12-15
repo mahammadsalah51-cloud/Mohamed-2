@@ -8,27 +8,29 @@ class CallGuardService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
         val rawNumber = callDetails.handle?.schemeSpecificPart.orEmpty()
-        val cleanNumber = normalizePhone(rawNumber)
+        val isFavoritesOnly = isFavoritesOnlyEnabled(this)
+        val allowedByFavorite = !isFavoritesOnly || isStarredContact(this, rawNumber)
+        val shouldBlock = !allowedByFavorite
 
-        val blockedNumbers = loadBlockedNumbers(this)
-        val blockUnknown = loadBlockUnknown(this)
-
-        val matchesBlockedList = cleanNumber.isNotBlank() &&
-            blockedNumbers.any { blocked ->
-                cleanNumber == blocked ||
-                    (cleanNumber.length >= 7 && blocked.length >= 7 &&
-                        (cleanNumber.endsWith(blocked) || blocked.endsWith(cleanNumber)))
+        if (shouldBlock) {
+            val contactName = lookupContactName(this, rawNumber)
+            val reason = if (contactName != null) {
+                "جهة اتصال غير مفضلة"
+            } else {
+                "رقم غير مسجل"
             }
-
-        val isUnknownBlocked = blockUnknown &&
-            cleanNumber.isNotBlank() &&
-            !isNumberInContacts(this, cleanNumber)
-
-        val shouldBlock = matchesBlockedList || isUnknownBlocked
+            recordBlockedCall(
+                context = this,
+                number = rawNumber.ifBlank { "رقم غير معروف" },
+                contactName = contactName,
+                reason = reason,
+                timestampMillis = System.currentTimeMillis()
+            )
+        }
 
         Log.d(
             "CallGuard",
-            "Incoming raw=$rawNumber clean=$cleanNumber blockedMatch=$matchesBlockedList unknownBlocked=$isUnknownBlocked shouldBlock=$shouldBlock"
+            "onScreenCall raw=$rawNumber favOnly=$isFavoritesOnly allowed=$allowedByFavorite blocked=$shouldBlock"
         )
 
         val response = CallResponse.Builder()
