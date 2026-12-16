@@ -2,7 +2,6 @@ package com.example.callguard
 
 import android.telecom.Call
 import android.telecom.CallScreeningService
-import android.util.Log
 
 class CallGuardService : CallScreeningService() {
 
@@ -11,6 +10,16 @@ class CallGuardService : CallScreeningService() {
         val isFavoritesOnly = isFavoritesOnlyEnabled(this)
         val allowedByFavorite = !isFavoritesOnly || isStarredContact(this, rawNumber)
         val shouldBlock = !allowedByFavorite
+
+        val response = CallResponse.Builder()
+            .setDisallowCall(shouldBlock)
+            .setRejectCall(shouldBlock)
+            .setSkipCallLog(false)
+            .setSkipNotification(shouldBlock)
+            .build()
+
+        // إرسال القرار للنظام فوراً لتقليل وقت الرنين أو التأخير
+        respondToCall(callDetails, response)
 
         if (shouldBlock) {
             val contactName = lookupContactName(this, rawNumber)
@@ -27,19 +36,5 @@ class CallGuardService : CallScreeningService() {
                 timestampMillis = System.currentTimeMillis()
             )
         }
-
-        Log.d(
-            "CallGuard",
-            "onScreenCall raw=$rawNumber favOnly=$isFavoritesOnly allowed=$allowedByFavorite blocked=$shouldBlock"
-        )
-
-        val response = CallResponse.Builder()
-            .setDisallowCall(shouldBlock)
-            .setRejectCall(shouldBlock)
-            .setSkipCallLog(false)
-            .setSkipNotification(shouldBlock)
-            .build()
-
-        respondToCall(callDetails, response)
     }
 }
