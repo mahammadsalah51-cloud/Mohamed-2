@@ -1,23 +1,19 @@
-package com.example.callguard
+override fun onScreenCall(callDetails: Call.Details) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
+        ) {
+            respondToCall(callDetails, CallResponse.Builder().build())
+            return
+        }
 
-import android.telecom.Call
-import android.telecom.CallScreeningService
-import android.util.Log
-
-class CallGuardService : CallScreeningService() {
-
-    override fun onScreenCall(callDetails: Call.Details) {
         val rawNumber = callDetails.handle?.schemeSpecificPart.orEmpty()
-        val isFavoritesOnly = isFavoritesOnlyEnabled(this)
+        val favoritesOnly = isFavoritesOnlyEnabled(this)
         val hasContactsPerm = hasContactsPermission(this)
 
-        // لو وضع المفضلات فقط مفعّل:
-        // - لو مفيش إذن جهات اتصال: لا نمرر الكل بصمت، نسجل تنبيه ونقرر بوضوح
-        val isAllowed = if (!isFavoritesOnly) {
+        val isAllowed = if (!favoritesOnly) {
             true
         } else if (!hasContactsPerm) {
-            // ملاحظة: لو عايز تحجب الكل عند غياب الإذن خلّيها false
-            true
+            false
         } else {
             isStarredContact(this, rawNumber)
         }
@@ -26,7 +22,7 @@ class CallGuardService : CallScreeningService() {
 
         Log.d(
             "CallGuard",
-            "onScreenCall raw=$rawNumber favOnly=$isFavoritesOnly hasPerm=$hasContactsPerm allowed=$isAllowed block=$shouldBlock"
+            "onScreenCall num=$rawNumber favOnly=$favoritesOnly perm=$hasContactsPerm allowed=$isAllowed block=$shouldBlock"
         )
 
         val response = CallResponse.Builder()
@@ -39,11 +35,11 @@ class CallGuardService : CallScreeningService() {
         respondToCall(callDetails, response)
 
         if (shouldBlock) {
-            val contactName = lookupContactName(this, rawNumber)
-            val reason = if (contactName != null) {
-                "جهة اتصال غير مفضلة"
-            } else {
-                "رقم غير مسجل"
+            val contactName = if (hasContactsPerm) lookupContactName(this, rawNumber) else null
+            val reason = when {
+                !hasContactsPerm -> "إذن جهات الاتصال غير ممنوح (وضع المفضلات)"
+                contactName != null -> "جهة اتصال غير مفضلة"
+                else -> "رقم غير مسجل"
             }
             recordBlockedCall(
                 context = this,
@@ -54,4 +50,3 @@ class CallGuardService : CallScreeningService() {
             )
         }
     }
-}
