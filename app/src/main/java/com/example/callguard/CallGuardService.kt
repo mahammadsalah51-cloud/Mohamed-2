@@ -1,4 +1,13 @@
-override fun onScreenCall(callDetails: Call.Details) {
+package com.example.callguard
+
+import android.os.Build
+import android.telecom.Call
+import android.telecom.CallScreeningService
+import android.util.Log
+
+class CallGuardService : CallScreeningService() {
+
+    override fun onScreenCall(callDetails: Call.Details) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
         ) {
@@ -7,15 +16,13 @@ override fun onScreenCall(callDetails: Call.Details) {
         }
 
         val rawNumber = callDetails.handle?.schemeSpecificPart.orEmpty()
-        val favoritesOnly = isFavoritesOnlyEnabled(this)
-        val hasContactsPerm = hasContactsPermission(this)
+        val favoritesOnly = CallGuardPrefs.isFavoritesOnlyEnabled(this)
+        val hasContactsPerm = CallGuardPrefs.hasContactsPermission(this)
 
-        val isAllowed = if (!favoritesOnly) {
-            true
-        } else if (!hasContactsPerm) {
-            false
-        } else {
-            isStarredContact(this, rawNumber)
+        val isAllowed = when {
+            !favoritesOnly -> true
+            !hasContactsPerm -> false
+            else -> CallGuardPrefs.isStarredContact(this, rawNumber)
         }
 
         val shouldBlock = !isAllowed
@@ -35,13 +42,17 @@ override fun onScreenCall(callDetails: Call.Details) {
         respondToCall(callDetails, response)
 
         if (shouldBlock) {
-            val contactName = if (hasContactsPerm) lookupContactName(this, rawNumber) else null
+            val contactName = if (hasContactsPerm) {
+                CallGuardPrefs.lookupContactName(this, rawNumber)
+            } else {
+                null
+            }
             val reason = when {
                 !hasContactsPerm -> "إذن جهات الاتصال غير ممنوح (وضع المفضلات)"
                 contactName != null -> "جهة اتصال غير مفضلة"
                 else -> "رقم غير مسجل"
             }
-            recordBlockedCall(
+            CallGuardPrefs.recordBlockedCall(
                 context = this,
                 number = rawNumber.ifBlank { "رقم غير معروف" },
                 contactName = contactName,
@@ -50,3 +61,4 @@ override fun onScreenCall(callDetails: Call.Details) {
             )
         }
     }
+}
