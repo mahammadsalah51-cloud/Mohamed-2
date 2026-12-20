@@ -19,12 +19,10 @@ class CallGuardService : CallScreeningService() {
         val favoritesOnly = CallGuardPrefs.isFavoritesOnlyEnabled(this)
         val hasContactsPerm = CallGuardPrefs.hasContactsPermission(this)
 
-        val isFavoriteAllowed = if (!favoritesOnly) {
-            true
-        } else if (!hasContactsPerm || rawNumber.isBlank()) {
-            false
-        } else {
-            CallGuardPrefs.isStarredContact(this, rawNumber)
+        val isFavoriteAllowed = when {
+            !favoritesOnly -> true
+            !hasContactsPerm || rawNumber.isBlank() -> false
+            else -> CallGuardPrefs.isStarredContact(this, rawNumber)
         }
 
         val shouldBlock = favoritesOnly && !isFavoriteAllowed
